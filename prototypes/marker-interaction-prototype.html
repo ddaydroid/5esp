@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Marker Interaction Prototype</title>
+    <style>
+      :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, sans-serif; background: #0b1014; color: #edf2ee; }
+      * { box-sizing: border-box; }
+      body { margin: 0; min-height: 100vh; background: radial-gradient(circle at 75% 15%, #17493d 0, #0b1014 34rem); }
+      button, input { font: inherit; }
+      button { cursor: pointer; border: 0; }
+      .prototype-note { position: fixed; top: 14px; right: 14px; z-index: 5; padding: 7px 10px; border: 1px solid #fece59; border-radius: 99px; background: #1d1708; color: #fece59; font-size: 11px; font-weight: 800; letter-spacing: .09em; }
+      .shell { max-width: 1240px; margin: 0 auto; padding: 42px 24px 112px; }
+      .eyebrow { margin: 0 0 8px; color: #9dddc5; font-size: 12px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+      h1 { margin: 0; max-width: 720px; font: 700 clamp(30px, 5vw, 62px)/.98 Georgia, serif; letter-spacing: -.04em; }
+      .lede { max-width: 620px; color: #aebbb5; line-height: 1.6; }
+      .panel { border: 1px solid #294039; background: #101a19d9; box-shadow: 0 20px 70px #0006; }
+      .label { color: #8fa89d; font-size: 11px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+      .control { display: grid; gap: 9px; }
+      .control label { display: flex; justify-content: space-between; gap: 10px; color: #cdd8d3; font-size: 13px; }
+      input[type="range"] { width: 100%; accent-color: #6ee0b0; }
+      .range-value { color: #72e5b6; font-weight: 800; }
+      .state { margin-top: 22px; padding: 14px; overflow: auto; border: 1px dashed #406355; color: #a9c0b6; background: #09100ed9; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; }
+      .marker { display: inline-flex; align-items: center; gap: 7px; padding: 7px 9px; border: 1px solid #4f7d6c; background: #122a22; color: #d9fff0; font-size: 12px; }
+      .marker::before { width: 8px; height: 8px; border-radius: 50%; background: #7affc6; content: ""; box-shadow: 0 0 15px #7affc6; }
+      .marker.occluded { border-style: dashed; color: #fed975; background: #382e16; }
+      .marker.occluded::before { background: #fed975; box-shadow: 0 0 15px #fed975; }
+      .switcher { position: fixed; bottom: 20px; left: 50%; z-index: 5; display: flex; align-items: center; gap: 12px; padding: 8px; border: 1px solid #527064; border-radius: 99px; background: #0d1714f2; box-shadow: 0 14px 40px #000a; transform: translateX(-50%); }
+      .switcher button { width: 34px; height: 34px; border-radius: 50%; background: #224438; color: #e7fff5; font-size: 19px; }
+      .switcher strong { min-width: 155px; text-align: center; font-size: 12px; }
+      .switcher span { display: block; color: #8ba69a; font-size: 10px; font-weight: 400; }
+
+      /* Variant A: compact heads-up control stack. */
+      .hud { display: grid; grid-template-columns: minmax(280px, 390px) 1fr; gap: 26px; margin-top: 32px; }
+      .hud-stack { padding: 18px; }
+      .hud-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; }
+      .catalog-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 0; border-top: 1px solid #294039; }
+      .catalog-row button { padding: 6px 9px; border-radius: 4px; background: #253b34; color: #d9eee5; font-size: 12px; }
+      .catalog-row button.active { background: #65d6a7; color: #092117; font-weight: 800; }
+      .scene { position: relative; min-height: 530px; overflow: hidden; border: 1px solid #315044; background: linear-gradient(145deg, #233c38 0 25%, #142320 25% 45%, #1e322d 45% 68%, #101a19 68%); }
+      .scene::before { position: absolute; inset: 0; opacity: .4; background: repeating-linear-gradient(35deg, transparent 0 48px, #7cc6aa2c 49px 51px, transparent 52px 95px); content: ""; }
+      .scene-title { position: absolute; top: 18px; left: 18px; z-index: 1; }
+      .scene-title strong { display: block; font-size: 18px; }
+      .scene-title span { color: #bad3c8; font-size: 12px; }
+      .floating-marker { position: absolute; z-index: 2; transform: translate(-50%, -50%); }
+      .floating-marker small { display: block; margin-top: 5px; text-align: center; color: #cbd8d2; }
+      .waypoint-form { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-top: 16px; }
+      .waypoint-form input { min-width: 0; padding: 10px; border: 1px solid #456558; background: #0a1310; color: white; }
+      .waypoint-form button { padding: 10px 14px; background: #75dfb0; color: #0b2419; font-weight: 800; }
+
+      /* Variant B: inspector with an explicit catalog hierarchy. */
+      .inspector { display: grid; grid-template-columns: 300px 1fr 250px; gap: 1px; margin-top: 32px; background: #315044; }
+      .inspector > section { min-height: 570px; padding: 20px; background: #101a19; }
+      .tree-group { margin-top: 20px; }
+      .tree-group h3 { margin: 0 0 8px; color: #8fa89d; font-size: 11px; letter-spacing: .09em; text-transform: uppercase; }
+      .tree-item { display: flex; align-items: center; gap: 9px; width: 100%; padding: 10px 6px; background: transparent; color: #e5eee9; text-align: left; }
+      .tree-item.active { background: #1f4236; color: #86edbd; }
+      .tree-item i { width: 8px; height: 8px; border: 1px solid #77d8aa; border-radius: 50%; }
+      .map { position: relative; overflow: hidden; background: #173d36; }
+      .map::before { position: absolute; inset: 0; background-image: linear-gradient(#8ad6bc26 1px, transparent 1px), linear-gradient(90deg, #8ad6bc26 1px, transparent 1px); background-size: 38px 38px; content: ""; }
+      .map .floating-marker:nth-of-type(2) { left: 28%; top: 31%; }
+      .map .floating-marker:nth-of-type(3) { left: 68%; top: 48%; }
+      .map .floating-marker:nth-of-type(4) { left: 44%; top: 72%; }
+      .inspector h2 { margin: 4px 0 20px; font-size: 21px; }
+      .detail-list { display: grid; gap: 14px; }
+      .detail-list div { padding-bottom: 12px; border-bottom: 1px solid #294039; }
+      .detail-list strong { display: block; margin-top: 4px; color: #ddf5e9; font-size: 14px; }
+      .danger { width: 100%; margin-top: 20px; padding: 10px; border: 1px solid #a75750; background: #311b1a; color: #ffb2aa; }
+
+      /* Variant C: command-style quick controls over a dramatic marker preview. */
+      .command { display: grid; grid-template-columns: 1fr minmax(290px, 380px); gap: 32px; margin-top: 32px; align-items: start; }
+      .command-preview { min-height: 580px; padding: 28px; background: radial-gradient(circle at 50% 46%, #4f725f 0 4%, #1e332d 5% 24%, #101a19 52%); }
+      .reticle { display: grid; width: 100%; min-height: 524px; place-items: center; border: 1px solid #5c8c79; background: linear-gradient(90deg, transparent 49.8%, #8af6c54f 50%, transparent 50.2%), linear-gradient(transparent 49.8%, #8af6c54f 50%, transparent 50.2%); }
+      .reticle .marker { transform: scale(1.25); }
+      .command-box { padding: 18px; }
+      .command-box h2 { margin: 0 0 5px; font-size: 22px; }
+      .command-box p { margin: 0 0 18px; color: #9db2a9; font-size: 13px; }
+      .action { display: grid; grid-template-columns: 32px 1fr auto; align-items: center; gap: 12px; width: 100%; margin-top: 7px; padding: 12px; border: 1px solid #294039; background: #14231f; color: #e4eee8; text-align: left; }
+      .action:hover { border-color: #79d9ac; background: #1a352a; }
+      .key { display: grid; width: 26px; height: 26px; place-items: center; border: 1px solid #557367; color: #9dddc5; font: 12px ui-monospace, monospace; }
+      .action small { color: #8aa298; }
+      .quick-range { margin-top: 22px; padding: 15px; border-left: 3px solid #77dfaf; background: #13281f; }
+      .catalog-search { width: 100%; margin: 16px 0 8px; padding: 11px; border: 1px solid #4d7062; background: #09110f; color: #effbf4; }
+      .item-filter { display: grid; grid-template-columns: 18px 1fr auto; align-items: center; gap: 9px; width: 100%; padding: 10px 8px; border-bottom: 1px solid #294039; background: transparent; color: #dbe8e2; text-align: left; }
+      .item-filter:hover { background: #1a352a; }
+      .item-filter.enabled { color: #9bffcc; }
+      .item-filter i { width: 12px; height: 12px; border: 1px solid #719c8b; }
+      .item-filter.enabled i { border-color: #79e8b4; background: #79e8b4; box-shadow: inset 0 0 0 3px #163126; }
+      .item-filter small { color: #8ca59a; }
+      .catalog-tree { margin-top: 10px; border-top: 1px solid #294039; }
+      .tree-folder { display: grid; grid-template-columns: 18px 1fr auto; align-items: center; gap: 8px; width: 100%; padding: 11px 7px; border-bottom: 1px solid #294039; background: #14231f; color: #cbe0d6; text-align: left; }
+      .tree-folder b { color: #76e2ae; font-size: 11px; }
+      .tree-children { margin-left: 16px; border-left: 1px solid #3d6253; }
+      .tree-children .item-filter { padding-left: 14px; }
+      .waypoint-assignment { margin-top: 15px; padding: 12px; border: 1px solid #456558; background: #10231d; }
+      .waypoint-assignment label { display: block; margin-bottom: 8px; color: #9dc6b3; font-size: 12px; }
+      .waypoint-assignment select { width: 100%; padding: 9px; border: 1px solid #628b79; background: #09110f; color: #f0fff8; }
+
+      @media (max-width: 820px) {
+        .shell { padding: 38px 14px 100px; }
+        .hud, .command { grid-template-columns: 1fr; }
+        .scene { min-height: 360px; }
+        .inspector { grid-template-columns: 1fr; }
+        .inspector > section { min-height: auto; }
+        .inspector .map { min-height: 360px; order: -1; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="prototype-note">PROTOTYPE: no persistence</div>
+    <main class="shell" id="app"></main>
+    <nav class="switcher" aria-label="Prototype variants">
+      <button type="button" id="previous" aria-label="Previous variant">&#8592;</button>
+      <strong id="variant-label"></strong>
+      <button type="button" id="next" aria-label="Next variant">&#8594;</button>
+    </nav>
+    <script>
+      // Three variants of the marker-selection prototype, switchable via ?variant=A|B|C.
+      const variants = [
+        { key: 'A', name: 'HUD Stack' },
+        { key: 'B', name: 'Map Inspector' },
+        { key: 'C', name: 'Quick Command' },
+      ];
+      const state = {
+        range: 650,
+        selected: new Set(['Landmarks', 'Safehouses']),
+        selectedItems: new Set(['Downtown safehouse', 'Vespucci boardwalk', 'Custom waypoint']),
+        catalogFilter: '',
+        expandedCategories: new Set(['Safehouses', 'Landmarks', 'Stores', 'Activities', 'Personal']),
+        waypoints: [{ name: 'Custom waypoint', category: 'Personal' }],
+        focused: 'Downtown safehouse',
+      };
+      const pois = [
+        ['Landmarks', '14 markers'],
+        ['Safehouses', '6 markers'],
+        ['Stores', '24 markers'],
+        ['Activities', '9 markers'],
+      ];
+      const app = document.querySelector('#app');
+      const label = document.querySelector('#variant-label');
+      let current = new URLSearchParams(location.search).get('variant') || 'A';
+      if (!variants.some((variant) => variant.key === current)) current = 'A';
+
+      const escaped = (value) => value.replace(/[&<>"]/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[character]);
+      const catalogItems = [
+        ['Downtown safehouse', 'Safehouses', '218 m'],
+        ['Vespucci boardwalk', 'Landmarks', '461 m'],
+        ['Tataviam relay', 'Landmarks', '892 m'],
+        ['Ammu-Nation: Hawick', 'Stores', '336 m'],
+        ['Tennis court', 'Activities', '574 m'],
+      ];
+      const stateView = () => `<pre class="state">${escaped(JSON.stringify({ range: state.range, selectedCategories: [...state.selected], selectedItems: [...state.selectedItems], catalogFilter: state.catalogFilter, expandedCategories: [...state.expandedCategories], waypoints: state.waypoints, focused: state.focused }, null, 2))}</pre>`;
+      const rangeControl = () => `<div class="control"><label for="range">Global marker range <span class="range-value">${state.range} m</span></label><input id="range" type="range" min="150" max="1500" step="50" value="${state.range}"></div>`;
+      const markers = () => `
+        <div class="floating-marker" style="left: 30%; top: 31%"><span class="marker">Safehouse</span><small>218 m</small></div>
+        <div class="floating-marker" style="left: 68%; top: 47%"><span class="marker occluded">Landmark</span><small>461 m · blocked</small></div>
+        <div class="floating-marker" style="left: 47%; top: 70%"><span class="marker occluded">Waypoint</span><small>612 m · blocked</small></div>`;
+      const catalogRows = () => pois.map(([name, count]) => `<div class="catalog-row"><div><strong>${name}</strong><br><small>${count}</small></div><button data-toggle="${name}" class="${state.selected.has(name) ? 'active' : ''}">${state.selected.has(name) ? 'Showing' : 'Hidden'}</button></div>`).join('');
+
+      function header(title, text) {
+        return `<p class="eyebrow">Marker Configuration</p><h1>${title}</h1><p class="lede">${text}</p>`;
+      }
+      function renderA() {
+        return `${header('Keep choices close to the road.', 'A compact panel keeps category visibility and range under a live, through-building preview.')}
+          <div class="hud"><section class="panel hud-stack"><div class="hud-head"><span class="label">Visible catalog</span><span>${state.selected.size}/${pois.length}</span></div>${catalogRows()}${rangeControl()}<form class="waypoint-form" id="waypoint-form"><input name="waypoint" placeholder="New waypoint name" aria-label="New waypoint name"><button>Add</button></form>${stateView()}</section>
+          <section class="scene"><div class="scene-title"><strong>Los Santos</strong><span>Live marker preview</span></div>${markers()}</section></div>`;
+      }
+      function renderB() {
+        return `${header('Inspect one target at a time.', 'A map-led layout makes the catalog feel like a navigator: select an entry, inspect it, then remove or refine it.')}
+          <div class="inspector"><section><span class="label">Marker catalog</span>${['Predefined POIs', 'Your waypoints'].map((group, index) => `<div class="tree-group"><h3>${group}</h3>${(index ? state.waypoints.map((waypoint) => waypoint.name) : pois.map(([name]) => name)).map((name) => `<button class="tree-item ${state.focused === name ? 'active' : ''}" data-focus="${name}"><i></i>${name}</button>`).join('')}</div>`).join('')}</section>
+          <section class="map">${markers()}</section><section><span class="label">Selected marker</span><h2>${state.focused}</h2><div class="detail-list"><div><span class="label">Presentation</span><strong>Occluded beacon</strong></div><div><span class="label">Range rule</span><strong>${state.range} m maximum</strong></div><div><span class="label">Visibility</span><strong>Shown through structures</strong></div></div>${rangeControl()}<button class="danger" data-remove>Remove selected waypoint</button>${stateView()}</section></div>`;
+      }
+      function renderC() {
+        const filterableItems = [...catalogItems, ...state.waypoints.map((waypoint) => [waypoint.name, waypoint.category, waypoint.name === state.focused ? 'Current' : 'Custom'])];
+        const filteredItems = filterableItems.filter(([name, category, distance]) => `${name} ${category} ${distance}`.toLowerCase().includes(state.catalogFilter.toLowerCase()));
+        const categories = filteredItems.reduce((groups, item) => {
+          groups[item[1]] ??= []; groups[item[1]].push(item); return groups;
+        }, {});
+        const catalogTree = Object.entries(categories).map(([category, items]) => {
+          const expanded = state.catalogFilter || state.expandedCategories.has(category);
+          return `<section><button class="tree-folder" data-category="${category}"><span>${expanded ? '&#9662;' : '&#9656;'}</span><strong>${category}</strong><b>${items.filter(([name]) => state.selectedItems.has(name)).length}/${items.length}</b></button>${expanded ? `<div class="tree-children">${items.map(([name, itemCategory, distance]) => `<button class="item-filter ${state.selectedItems.has(name) ? 'enabled' : ''}" data-item="${name}"><i></i><span><strong>${name}</strong><br><small>${itemCategory}</small></span><small>${distance}</small></button>`).join('')}</div>` : ''}</section>`;
+        }).join('') || '<p>No catalog entries match this filter.</p>';
+        const focusedWaypoint = state.waypoints.find((waypoint) => waypoint.name === state.focused);
+        const categoryOptions = ['Personal', ...pois.map(([name]) => name)].map((category) => `<option ${focusedWaypoint?.category === category ? 'selected' : ''}>${category}</option>`).join('');
+        const waypointAssignment = focusedWaypoint ? `<div class="waypoint-assignment"><label for="waypoint-category">Assign ${focusedWaypoint.name} to a category</label><select id="waypoint-category">${categoryOptions}</select></div>` : '';
+        return `${header('Choose with one hand, keep driving.', 'A command-focused layout makes common marker actions immediate. The preview stays intentionally quiet until a choice is made.')}
+          <div class="command"><section class="panel command-box"><h2>Marker catalog</h2><p>Filter and toggle individual markers. Categories remain context, not an all-or-nothing switch.</p>
+            <input class="catalog-search" id="catalog-search" value="${escaped(state.catalogFilter)}" placeholder="Filter markers, categories, or distance" aria-label="Filter marker catalog">
+            <div class="catalog-tree">${catalogTree}</div>
+            ${waypointAssignment}
+            <button class="action" data-command="waypoint"><span class="key">+</span><span><strong>Drop current waypoint</strong><br><small>Add a temporary destination marker</small></span><span>+</span></button>
+            <div class="quick-range">${rangeControl()}</div>${stateView()}</section>
+            <section class="command-preview"><span class="label">Occluded marker preview</span><div class="reticle"><div><span class="marker occluded">${state.focused}</span><small style="display:block;text-align:center;margin-top:15px;color:#d8e5df">visible through structures · ${state.range} m cap</small></div></div></section></div>`;
+      }
+      function render() {
+        app.innerHTML = current === 'A' ? renderA() : current === 'B' ? renderB() : renderC();
+        const variant = variants.find((entry) => entry.key === current);
+        label.innerHTML = `${variant.key}<span>${variant.name}</span>`;
+        document.querySelectorAll('[data-toggle]').forEach((button) => button.addEventListener('click', () => {
+          const name = button.dataset.toggle;
+          state.selected.has(name) ? state.selected.delete(name) : state.selected.add(name);
+          render();
+        }));
+        document.querySelectorAll('[data-focus]').forEach((button) => button.addEventListener('click', () => { state.focused = button.dataset.focus; render(); }));
+        document.querySelectorAll('[data-remove]').forEach((button) => button.addEventListener('click', () => {
+          state.waypoints = state.waypoints.filter((waypoint) => waypoint.name !== state.focused);
+          state.focused = 'Downtown safehouse'; render();
+        }));
+        document.querySelectorAll('[data-command]').forEach((button) => button.addEventListener('click', () => {
+          if (button.dataset.command === 'waypoint') { const name = `Waypoint ${state.waypoints.length + 1}`; state.waypoints.push({ name, category: 'Personal' }); state.selectedItems.add(name); state.focused = name; }
+          render();
+        }));
+        document.querySelectorAll('[data-item]').forEach((button) => button.addEventListener('click', () => {
+          const name = button.dataset.item;
+          state.selectedItems.has(name) ? state.selectedItems.delete(name) : state.selectedItems.add(name);
+          state.focused = name; render();
+        }));
+        document.querySelectorAll('[data-category]').forEach((button) => button.addEventListener('click', () => {
+          const category = button.dataset.category;
+          state.expandedCategories.has(category) ? state.expandedCategories.delete(category) : state.expandedCategories.add(category);
+          render();
+        }));
+        const catalogSearch = document.querySelector('#catalog-search');
+        if (catalogSearch) catalogSearch.addEventListener('input', (event) => { state.catalogFilter = event.target.value; render(); const nextSearch = document.querySelector('#catalog-search'); nextSearch.focus(); nextSearch.setSelectionRange(state.catalogFilter.length, state.catalogFilter.length); });
+        const waypointCategory = document.querySelector('#waypoint-category');
+        if (waypointCategory) waypointCategory.addEventListener('change', (event) => { const waypoint = state.waypoints.find((entry) => entry.name === state.focused); waypoint.category = event.target.value; state.expandedCategories.add(waypoint.category); render(); });
+        const range = document.querySelector('#range');
+        if (range) range.addEventListener('input', (event) => { state.range = Number(event.target.value); render(); });
+        const form = document.querySelector('#waypoint-form');
+        if (form) form.addEventListener('submit', (event) => { event.preventDefault(); const name = event.currentTarget.waypoint.value.trim(); if (name) { state.waypoints.push({ name, category: 'Personal' }); state.selectedItems.add(name); state.focused = name; render(); } });
+      }
+      function move(delta) {
+        const index = variants.findIndex((variant) => variant.key === current);
+        current = variants[(index + delta + variants.length) % variants.length].key;
+        const params = new URLSearchParams(location.search); params.set('variant', current);
+        history.replaceState({}, '', `${location.pathname}?${params}`); render();
+      }
+      document.querySelector('#previous').addEventListener('click', () => move(-1));
+      document.querySelector('#next').addEventListener('click', () => move(1));
+      addEventListener('keydown', (event) => { if (!['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName) && !document.activeElement.isContentEditable) { if (event.key === 'ArrowLeft') move(-1); if (event.key === 'ArrowRight') move(1); } });
+      render();
+    </script>
+  </body>
+</html>
